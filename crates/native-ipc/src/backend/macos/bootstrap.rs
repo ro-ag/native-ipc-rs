@@ -510,8 +510,13 @@ impl TaskAuditIdentity {
     /// these bytes are identity evidence, never lifecycle authority.
     pub(super) fn audit_identity(&self) -> [u8; 32] {
         let mut encoded = [0_u8; 32];
-        for (destination, value) in encoded.chunks_exact_mut(4).zip(self.audit.values) {
-            destination.copy_from_slice(&value.to_ne_bytes());
+        for (destination, value) in encoded
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(self.audit.values)
+        {
+            *destination = value.to_ne_bytes();
         }
         encoded
     }
@@ -2452,8 +2457,8 @@ fn lock_lifecycle(
 
 fn encode_audit_token(token: AuditToken) -> [u8; 32] {
     let mut encoded = [0_u8; 32];
-    for (destination, value) in encoded.chunks_exact_mut(4).zip(token.values) {
-        destination.copy_from_slice(&value.to_ne_bytes());
+    for (destination, value) in encoded.as_chunks_mut::<4>().0.iter_mut().zip(token.values) {
+        *destination = value.to_ne_bytes();
     }
     encoded
 }
@@ -2463,12 +2468,8 @@ fn decode_audit_token(encoded: &[u8]) -> Result<AuditToken, SessionTransportErro
         return Err(SessionTransportError::MalformedRecord);
     }
     let mut values = [0_u32; 8];
-    for (destination, source) in values.iter_mut().zip(encoded.chunks_exact(4)) {
-        *destination = u32::from_ne_bytes(
-            source
-                .try_into()
-                .map_err(|_| SessionTransportError::MalformedRecord)?,
-        );
+    for (destination, source) in values.iter_mut().zip(encoded.as_chunks::<4>().0) {
+        *destination = u32::from_ne_bytes(*source);
     }
     Ok(AuditToken { values })
 }
@@ -2607,7 +2608,7 @@ fn mac_child_reaper(shared: Arc<MacChildLifecycleShared>) {
         #[cfg(test)]
         if shared
             .wait_interrupts
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |remaining| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |remaining| {
                 remaining.checked_sub(1)
             })
             .is_ok()
@@ -2876,7 +2877,7 @@ fn parse_nonce(encoded: &str) -> Result<[u8; 32], BootstrapError> {
         return Err(BootstrapError::InvalidEnvironment);
     }
     let mut nonce = [0; 32];
-    for (output, pair) in nonce.iter_mut().zip(encoded.as_bytes().chunks_exact(2)) {
+    for (output, pair) in nonce.iter_mut().zip(encoded.as_bytes().as_chunks::<2>().0) {
         let pair = std::str::from_utf8(pair).map_err(|_| BootstrapError::InvalidEnvironment)?;
         *output = u8::from_str_radix(pair, 16).map_err(|_| BootstrapError::InvalidEnvironment)?;
     }

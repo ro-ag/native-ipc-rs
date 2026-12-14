@@ -4,7 +4,7 @@
 [![crates.io](https://img.shields.io/crates/v/native-ipc.svg)](https://crates.io/crates/native-ipc)
 [![docs.rs](https://docs.rs/native-ipc/badge.svg)](https://docs.rs/native-ipc)
 [![license](https://img.shields.io/crates/l/native-ipc.svg)](LICENSE-MIT)
-[![MSRV](https://img.shields.io/badge/MSRV-1.97-blue.svg)](rust-toolchain.toml)
+[![MSRV](https://img.shields.io/badge/MSRV-1.100-blue.svg)](rust-toolchain.toml)
 [![platforms](https://img.shields.io/badge/platforms-Linux%20%26%20Windows%20ARM64%2FAMD64%20%7C%20macOS%20ARM64-informational.svg)](#supported-targets)
 
 `native-ipc-rs` consolidates safe cross-process shared memory behind a single
@@ -362,6 +362,13 @@ stack-use-after-return detection are enabled, and the standard library is
 rebuilt with instrumentation so the check covers allocation boundaries beyond
 this workspace's crates.
 
+Child-process resource limits are opt-in through
+`SessionOptions::with_child_process_limits`. Windows enforces per-process
+commit memory, per-process user CPU time, and active-process count on the
+child Job before the child runs. Linux and macOS reject every requested limit
+with `SessionError::UnsupportedChildProcessLimits` rather than weakening it;
+install runner-side limits separately on those targets.
+
 The `0.6` release line ships the vNext session API as an experimental surface;
 per the vNext specification §16 its shapes may still change between 0.x
 releases. Guard bands now ship on every vnext active view mapping, with their
@@ -375,7 +382,7 @@ protocol negotiation, resource budgets, and compatibility policy.
 
 ## Toolchain and validation
 
-The MSRV is Rust 1.97 with edition 2024. Before submitting a change, run:
+The MSRV is Rust 1.100 with edition 2024. Before submitting a change, run:
 
 ```sh
 cargo fmt --all -- --check

@@ -279,8 +279,8 @@ fn current_audit_identity() -> [u8; 32] {
     );
     assert_eq!(count, 8);
     let mut bytes = [0_u8; 32];
-    for (destination, value) in bytes.chunks_exact_mut(4).zip(values) {
-        destination.copy_from_slice(&value.to_ne_bytes());
+    for (destination, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+        *destination = value.to_ne_bytes();
     }
     bytes
 }

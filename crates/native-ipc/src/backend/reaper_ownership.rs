@@ -11,6 +11,25 @@ use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
+/// Compare-exchange update returning the previous value, or the observed
+/// value when `update` declines. Written against `compare_exchange_weak`
+/// because the Loom atomics do not provide the standard closure helpers.
+fn checked_update(
+    atomic: &AtomicUsize,
+    set_order: Ordering,
+    fetch_order: Ordering,
+    mut update: impl FnMut(usize) -> Option<usize>,
+) -> Result<usize, usize> {
+    let mut current = atomic.load(fetch_order);
+    loop {
+        let next = update(current).ok_or(current)?;
+        match atomic.compare_exchange_weak(current, next, set_order, fetch_order) {
+            Ok(previous) => return Ok(previous),
+            Err(observed) => current = observed,
+        }
+    }
+}
+
 struct ReaperOwnershipState {
     external_owners: AtomicUsize,
     terminate: AtomicBool,
@@ -67,13 +86,13 @@ impl ReaperOwnership {
         // Disable the destructor before checking the invariant so an
         // invariant panic cannot recurse through a second release attempt.
         self.active = false;
-        let previous = self
-            .shared
-            .external_owners
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
-                current.checked_sub(1)
-            })
-            .unwrap_or_else(|current| panic!("lifecycle owner count underflowed from {current}"));
+        let previous = checked_update(
+            &self.shared.external_owners,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+            |current| current.checked_sub(1),
+        )
+        .unwrap_or_else(|current| panic!("lifecycle owner count underflowed from {current}"));
         if previous == 1 {
             self.shared.terminate.store(true, Ordering::Release);
             true
@@ -86,12 +105,13 @@ impl ReaperOwnership {
 impl Clone for ReaperOwnership {
     fn clone(&self) -> Self {
         assert!(self.active, "cannot clone a released lifecycle owner");
-        self.shared
-            .external_owners
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                current.checked_add(1)
-            })
-            .unwrap_or_else(|current| panic!("lifecycle owner count overflowed from {current}"));
+        checked_update(
+            &self.shared.external_owners,
+            Ordering::Relaxed,
+            Ordering::Relaxed,
+            |current| current.checked_add(1),
+        )
+        .unwrap_or_else(|current| panic!("lifecycle owner count overflowed from {current}"));
         Self {
             shared: Arc::clone(&self.shared),
             active: true,

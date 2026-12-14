@@ -5,6 +5,44 @@ Versioning once a stable API is released.
 
 ## [Unreleased]
 
+### Added
+
+- Opt-in `ChildProcessLimits` for the spawned child process tree, requested
+  through `SessionOptions::with_child_process_limits` and reported as exact
+  requested, applied, and unsupported `ChildProcessLimitFacts` on coordinator
+  sessions and on `SessionFailure`. Windows enforces per-process commit
+  memory, per-process user CPU time, and active-process count through the
+  child Job before the child is resumed. Linux and macOS reject every
+  requested field with `SessionError::UnsupportedChildProcessLimits`; a limit
+  is never silently weakened.
+
+### Changed
+
+- **Breaking:** `SessionError` and `ChildProcessLimits` are `#[non_exhaustive]`.
+  Matches on `SessionError` outside the crate need a wildcard arm, and
+  `ChildProcessLimits` is built from `ChildProcessLimits::new()` or `Default`
+  plus its `with_*` methods or field assignment. `SessionError` gains the
+  `UnsupportedChildProcessLimits` variant.
+- Windows waits for a child exit by blocking on the exact process handle
+  instead of polling every millisecond; only descendants that outlive the
+  direct child are polled.
+- Drop the redundant `package.homepage` manifest key, which duplicated
+  `package.repository`.
+
+- Raise the MSRV and pinned toolchain from Rust 1.97 to Rust 1.100 (toolchain
+  pin 1.100.1) across the workspace manifest, CI, release workflow, and Nix
+  development shell.
+
+### Fixed
+
+- Windows now proves cleanup of the complete contained process tree when a
+  session fails before it is ready: the whole Job is terminated and the
+  failure reports exact cleanup facts instead of an unverified placeholder.
+- Windows cleanup no longer skips Job termination when the pre-termination
+  Job or process query fails.
+- `SessionFailure::child_process_limit_facts` is `None` on every path when no
+  child-process limit was requested, instead of an empty value on some paths.
+
 ## [0.6.3] - 2026-08-06
 
 ### Fixed

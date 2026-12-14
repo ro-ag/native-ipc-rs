@@ -82,7 +82,7 @@ unsafe extern "C" {
         length: *mut u32,
     ) -> c_int;
     fn poll(descriptors: *mut PollFd, count: u32, timeout_ms: c_int) -> c_int;
-    fn read(fd: c_int, buffer: *mut u8, count: usize) -> isize;
+    fn read(fd: c_int, buffer: *mut c_void, count: usize) -> isize;
 }
 
 /// Failure before or while consuming the fixed broker gate protocol.
@@ -1112,7 +1112,7 @@ fn read_retry(fd: c_int, byte: &mut u8) -> Result<isize, BrokerEntryError> {
 
 fn read_once(fd: c_int, byte: &mut u8) -> Result<isize, c_int> {
     // SAFETY: fd is the live gate reader and byte is writable for one byte.
-    let count = unsafe { read(fd, byte, 1) };
+    let count = unsafe { read(fd, std::ptr::from_mut(byte).cast(), 1) };
     if count < 0 {
         Err(last_errno())
     } else {

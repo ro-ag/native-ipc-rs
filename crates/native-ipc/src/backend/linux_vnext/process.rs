@@ -764,7 +764,7 @@ fn signal_exact_child_with_faults(
     #[cfg(test)]
     if shared
         .signal_interrupts
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |remaining| {
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |remaining| {
             remaining.checked_sub(1)
         })
         .is_ok()

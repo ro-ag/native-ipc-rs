@@ -21,20 +21,20 @@ env:
 
 jobs:
   quality:
-    name: quality / Rust 1.97
+    name: quality / Rust 1.100
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: Install Rust 1.97
+      - name: Install Rust 1.100
         uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # master
         with:
-          toolchain: 1.97.0
+          toolchain: 1.100.1
           components: clippy,rustfmt
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
-          shared-key: quality-rust-1.97
+          shared-key: quality-rust-1.100
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check patch whitespace
@@ -60,7 +60,7 @@ jobs:
         run: cargo doc --workspace --all-features --no-deps --locked
 
   test:
-    name: test / ${{ matrix.name }} / Rust 1.97
+    name: test / ${{ matrix.name }} / Rust 1.100
     # A hung fixture must fail fast, not consume the full runner budget. The
     # whole suite runs in well under this bound on every target, including the
     # single-threaded macOS leg.
@@ -94,10 +94,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-      - name: Install Rust 1.97
+      - name: Install Rust 1.100
         uses: dtolnay/rust-toolchain@fa04a1451ff1842e2626ccb99004d0195b455a88 # master
         with:
-          toolchain: 1.97.0
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
       - name: Record Linux host facts
         if: runner.os == 'Linux'
@@ -131,7 +131,7 @@ jobs:
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@c19371144df3bb44fab255c43d04cbc2ab54d1c4 # v2.9.1
         with:
-          shared-key: tests-rust-1.97-${{ matrix.target }}
+          shared-key: tests-rust-1.100-${{ matrix.target }}
       - name: Run workspace and native permission tests
         run: cargo test --workspace --all-features --all-targets --locked --target ${{ matrix.target }} -- ${{ matrix.test_threads_flag }}
       - name: Test without default features

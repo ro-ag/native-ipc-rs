@@ -238,8 +238,8 @@ mod macos {
             return None;
         }
         let mut token = [0_u8; 32];
-        for (destination, value) in token.chunks_exact_mut(4).zip(values) {
-            destination.copy_from_slice(&value.to_ne_bytes());
+        for (destination, value) in token.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+            *destination = value.to_ne_bytes();
         }
         Some(token)
     }

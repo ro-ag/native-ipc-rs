@@ -113,14 +113,14 @@ impl ResourceOwner {
         self.ensure_active()?;
         self.shared
             .active_regions
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |regions| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |regions| {
                 (regions < self.shared.maximum_regions).then_some(regions + 1)
             })
             .map_err(|_| ResourceError::ActiveLimit)?;
         if self
             .shared
             .active_bytes
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |current| {
                 current
                     .checked_add(bytes)
                     .filter(|next| *next <= self.shared.maximum_bytes)

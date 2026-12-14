@@ -1725,7 +1725,7 @@ fn run_accepted_control_receiver(mut evidence: ReceiverAcceptedEvidenceOwner, mo
                 assert_eq!((released.regions, released.bytes), (0, 0));
                 let drops = active_drops.lock().unwrap();
                 assert_eq!(drops.len(), count * 2);
-                for pair in drops.chunks_exact(2) {
+                for pair in drops.as_chunks::<2>().0 {
                     assert_eq!(pair, &["active-mapping-drop", "active-lease-drop"]);
                 }
                 drop(control);
@@ -1756,7 +1756,7 @@ fn run_accepted_control_receiver(mut evidence: ReceiverAcceptedEvidenceOwner, mo
             assert_eq!((released.regions, released.bytes), (0, 0));
             let drops = active_drops.lock().unwrap();
             assert_eq!(drops.len(), count * 2);
-            for pair in drops.chunks_exact(2) {
+            for pair in drops.as_chunks::<2>().0 {
                 assert_eq!(pair, &["active-mapping-drop", "active-lease-drop"]);
             }
             assert_eq!(
@@ -2003,7 +2003,9 @@ fn decode_hex(encoded: &str) -> Vec<u8> {
     assert_eq!(encoded.len() % 2, 0);
     encoded
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             let digit = |value: u8| match value {
                 b'0'..=b'9' => value - b'0',
@@ -2880,7 +2882,7 @@ fn isolated_mixed_direction_batches_share_the_accepted_owner() {
             assert_eq!((released.regions, released.bytes), (0, 0));
             let drops = active_drops.lock().unwrap();
             assert_eq!(drops.len(), count * 2);
-            for pair in drops.chunks_exact(2) {
+            for pair in drops.as_chunks::<2>().0 {
                 assert_eq!(pair, &["active-mapping-drop", "active-lease-drop"]);
             }
         }

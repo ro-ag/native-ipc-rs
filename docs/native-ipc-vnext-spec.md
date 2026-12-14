@@ -4,7 +4,7 @@
 
 **Target:** first post-`0.4.0` release satisfying every mandatory gate
 
-**MSRV:** Rust 1.97
+**MSRV:** Rust 1.100
 
 **Targets:** Linux GNU AMD64/Arm64, macOS Arm64, Windows AMD64/Arm64
 
@@ -988,7 +988,7 @@ block; replacement occurs off-thread.
 ### 12.8 Release jobs
 
 The exact release commit and packaged crates pass native execution on all five
-targets, Rust 1.97/current stable, fmt, strict Clippy, all-feature/all-target
+targets, Rust 1.100/current stable, fmt, strict Clippy, all-feature/all-target
 tests, no-default checks, warning-free rustdoc, Miri, fuzz/property smoke,
 hostile-helper/fault suites, and repeated leak stress.
 
@@ -1012,7 +1012,7 @@ This is an intentional breaking pre-1.0 correction.
 
 Preserve accurate concepts: region options/page rounding, pre-share growth,
 local clearing semantics, native capability reporting, optional checked core
-layouts/codecs, target matrix, and Rust 1.97.
+layouts/codecs, target matrix, and Rust 1.100.
 
 Replace/deprecate ordinary safe `NativeShareRequest::into_platform_parts`,
 OS-specific orchestration, Linux single-region transactions, macOS/Windows
