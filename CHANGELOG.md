@@ -5,6 +5,12 @@ Versioning once a stable API is released.
 
 ## [Unreleased]
 
+### Changed
+
+- Raise the MSRV and pinned toolchain from Rust 1.97 to Rust 1.100 (toolchain
+  pin 1.100.1) across the workspace manifest, CI, release workflow, and Nix
+  development shell.
+
 ## [0.6.3] - 2026-08-06
 
 ### Fixed

@@ -39,7 +39,9 @@ fn decode_hex(source: &str) -> Vec<u8> {
     assert_eq!(compact.len() % 2, 0);
     compact
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             let pair = std::str::from_utf8(pair).unwrap();
             u8::from_str_radix(pair, 16).unwrap()

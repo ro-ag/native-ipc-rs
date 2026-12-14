@@ -55,7 +55,7 @@ git status --short
 systemd-detect-virt || true
 ```
 
-The supported Rust toolchain is Rust 1.97 with edition 2024. The Linux NX
+The supported Rust toolchain is Rust 1.100 with edition 2024. The Linux NX
 contract requires Linux 6.3 or newer. State explicitly whether the host is bare
 metal, a VM, WSL, or a container. AMD64 execution proves AMD64 only; it does not
 replace native Arm64 CI.

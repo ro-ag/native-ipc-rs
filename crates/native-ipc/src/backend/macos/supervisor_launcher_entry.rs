@@ -117,7 +117,7 @@ unsafe extern "C" {
     fn getrlimit(resource: c_int, limit: *mut ResourceLimit) -> c_int;
     fn ptrace(request: c_int, pid: c_int, address: *mut c_void, data: c_int) -> c_int;
     fn raise(signal: c_int) -> c_int;
-    fn read(fd: c_int, buffer: *mut u8, count: usize) -> isize;
+    fn read(fd: c_int, buffer: *mut c_void, count: usize) -> isize;
     fn sandbox_init(profile: *const c_char, flags: u64, errorbuf: *mut *mut c_char) -> c_int;
     fn setrlimit(resource: c_int, limit: *const ResourceLimit) -> c_int;
 }
@@ -389,7 +389,7 @@ fn require_plan_eof() -> Result<(), LauncherEntryError> {
     let mut extra = [0_u8; 1];
     loop {
         // SAFETY: extra is writable for one byte and FD4 is live.
-        let count = unsafe { read(LAUNCHER_PLAN_FD, extra.as_mut_ptr(), 1) };
+        let count = unsafe { read(LAUNCHER_PLAN_FD, extra.as_mut_ptr().cast(), 1) };
         if count == 0 {
             return Ok(());
         }
@@ -405,7 +405,7 @@ fn require_plan_eof() -> Result<(), LauncherEntryError> {
 fn read_exact(fd: c_int, mut bytes: &mut [u8]) -> Result<(), LauncherEntryError> {
     while !bytes.is_empty() {
         // SAFETY: bytes is writable for its own length and fd is live.
-        let count = unsafe { read(fd, bytes.as_mut_ptr(), bytes.len()) };
+        let count = unsafe { read(fd, bytes.as_mut_ptr().cast(), bytes.len()) };
         if count == 0 {
             // The broker closed the plan writer without completing the frame.
             return Err(LauncherEntryError::BrokerGone);
@@ -433,7 +433,7 @@ fn probe_broker_death() -> Result<(), LauncherEntryError> {
     let mut byte = 0_u8;
     loop {
         // SAFETY: byte is writable for one byte and FD3 is live.
-        let count = unsafe { read(LAUNCHER_DEATH_FD, &raw mut byte, 1) };
+        let count = unsafe { read(LAUNCHER_DEATH_FD, (&raw mut byte).cast(), 1) };
         if count == 0 {
             return Err(LauncherEntryError::BrokerGone);
         }

@@ -129,7 +129,7 @@ Invariant: docs/examples expose only the platform-neutral vNext contract,
 migration covers 1/2/4/16-region flows, packaged crates reproduce all relevant
 tests, and the exact release commit has green native evidence and final review.
 
-Validation: Rust 1.97 and current stable; fmt; strict Clippy; all-feature,
+Validation: Rust 1.100 and current stable; fmt; strict Clippy; all-feature,
 all-target, no-default, warning-free rustdoc; Miri; fuzz/property; hostile/fault/
 leak/RT suites; extracted packaged-crate native retests; benchmark artifacts;
 independent exact-SHA adversarial review. Publishing/tagging remains a separate

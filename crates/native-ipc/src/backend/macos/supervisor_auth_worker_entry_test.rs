@@ -75,8 +75,8 @@ fn fixed_worker_arguments_are_exact() {
 fn audit_token_decode_preserves_native_words() {
     let values = [1_u32, 2, 3, 4, 5, 6, 7, 8];
     let mut bytes = [0_u8; 32];
-    for (destination, value) in bytes.chunks_exact_mut(4).zip(values) {
-        destination.copy_from_slice(&value.to_ne_bytes());
+    for (destination, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(values) {
+        *destination = value.to_ne_bytes();
     }
     assert_eq!(decode_audit_token(bytes).values, values);
 }

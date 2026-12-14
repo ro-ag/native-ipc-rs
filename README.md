@@ -4,7 +4,7 @@
 [![crates.io](https://img.shields.io/crates/v/native-ipc.svg)](https://crates.io/crates/native-ipc)
 [![docs.rs](https://docs.rs/native-ipc/badge.svg)](https://docs.rs/native-ipc)
 [![license](https://img.shields.io/crates/l/native-ipc.svg)](LICENSE-MIT)
-[![MSRV](https://img.shields.io/badge/MSRV-1.97-blue.svg)](rust-toolchain.toml)
+[![MSRV](https://img.shields.io/badge/MSRV-1.100-blue.svg)](rust-toolchain.toml)
 [![platforms](https://img.shields.io/badge/platforms-Linux%20%26%20Windows%20ARM64%2FAMD64%20%7C%20macOS%20ARM64-informational.svg)](#supported-targets)
 
 `native-ipc-rs` consolidates safe cross-process shared memory behind a single
@@ -375,7 +375,7 @@ protocol negotiation, resource budgets, and compatibility policy.
 
 ## Toolchain and validation
 
-The MSRV is Rust 1.97 with edition 2024. Before submitting a change, run:
+The MSRV is Rust 1.100 with edition 2024. Before submitting a change, run:
 
 ```sh
 cargo fmt --all -- --check

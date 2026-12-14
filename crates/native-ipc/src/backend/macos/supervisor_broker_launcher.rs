@@ -114,9 +114,9 @@ unsafe extern "C" {
     fn pipe(descriptors: *mut c_int) -> c_int;
     fn poll(descriptors: *mut PollFd, count: u32, timeout_ms: c_int) -> c_int;
     fn ptrace(request: c_int, pid: c_int, address: *mut c_void, data: c_int) -> c_int;
-    fn read(fd: c_int, buffer: *mut u8, count: usize) -> isize;
+    fn read(fd: c_int, buffer: *mut c_void, count: usize) -> isize;
     fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
-    fn write(fd: c_int, buffer: *const u8, count: usize) -> isize;
+    fn write(fd: c_int, buffer: *const c_void, count: usize) -> isize;
 }
 
 /// Preparation or exact-spawn failure before launcher authority is minted.
@@ -837,7 +837,13 @@ impl AwaitingExecTrap {
             let remaining = &frame[written..];
             // SAFETY: the slice is live for its own length and the retained
             // nonblocking writer is this launcher's exact plan channel.
-            let result = unsafe { write(writer.as_raw_fd(), remaining.as_ptr(), remaining.len()) };
+            let result = unsafe {
+                write(
+                    writer.as_raw_fd(),
+                    remaining.as_ptr().cast(),
+                    remaining.len(),
+                )
+            };
             if result > 0 {
                 written += usize::try_from(result).unwrap_or_else(|_| std::process::abort());
                 continue;
@@ -1298,7 +1304,7 @@ fn probe_gate(gate: &ActiveBrokerGate) -> Result<(), LauncherWaitError> {
     let mut byte = 0_u8;
     loop {
         // SAFETY: byte is writable and the exact gate reader remains live.
-        let result = unsafe { read(gate.reader.as_raw_fd(), &mut byte, 1) };
+        let result = unsafe { read(gate.reader.as_raw_fd(), (&raw mut byte).cast(), 1) };
         if result == 0 {
             return Err(LauncherWaitError::ServiceGone);
         }

@@ -3,12 +3,12 @@
 Changes must preserve the one-writer-per-mapping model, bounded hostile-input
 validation, and the separation between read-only and store-capable APIs.
 
-Use Rust 1.97 and run the complete command set in the README. Add adversarial
+Use Rust 1.100 and run the complete command set in the README. Add adversarial
 tests for every validation branch and a platform-native permission test for any
 native capability change. Wire changes require updated cross-platform golden
 vectors and an explicit compatibility decision.
 
-On Linux AMD64 or Arm64, `nix develop` provides the locked Rust 1.97 toolchain
+On Linux AMD64 or Arm64, `nix develop` provides the locked Rust 1.100 toolchain
 and native diagnostic utilities used by the verification workflow. The shell
 reproduces tools; it does not turn container, VM, or cross-compiled results into
 native target evidence.

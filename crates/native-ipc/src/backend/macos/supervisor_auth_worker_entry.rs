@@ -53,7 +53,7 @@ unsafe extern "C" {
     fn dlopen(path: *const c_char, mode: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
     fn fcntl(fd: c_int, command: c_int, ...) -> c_int;
-    fn write(fd: c_int, bytes: *const u8, length: usize) -> isize;
+    fn write(fd: c_int, bytes: *const c_void, length: usize) -> isize;
     fn umask(mask: u16) -> u16;
 }
 
@@ -224,8 +224,8 @@ fn ensure_deadline(deadline: u64) -> Result<(), c_int> {
 
 fn decode_audit_token(bytes: [u8; 32]) -> AuditToken {
     let mut values = [0_u32; 8];
-    for (value, bytes) in values.iter_mut().zip(bytes.chunks_exact(4)) {
-        *value = u32::from_ne_bytes(bytes.try_into().expect("exact chunk"));
+    for (value, bytes) in values.iter_mut().zip(bytes.as_chunks::<4>().0) {
+        *value = u32::from_ne_bytes(*bytes);
     }
     AuditToken { values }
 }
@@ -493,7 +493,7 @@ fn write_one_frame(fd: c_int, bytes: &[u8]) -> Result<(), c_int> {
     loop {
         // SAFETY: fd is the sole blocking result writer and the fixed frame is
         // no larger than Darwin PIPE_BUF, so a successful write is atomic.
-        let written = unsafe { write(fd, bytes.as_ptr(), bytes.len()) };
+        let written = unsafe { write(fd, bytes.as_ptr().cast(), bytes.len()) };
         if written == isize::try_from(bytes.len()).expect("result frame fits isize") {
             return Ok(());
         }

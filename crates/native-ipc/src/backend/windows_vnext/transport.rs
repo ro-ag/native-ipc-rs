@@ -425,9 +425,8 @@ pub(super) fn adopt_capability_record(
         || !(record.len().saturating_sub(CONTROL_FRAME_LEN)).is_multiple_of(8);
     let tail = record.get(CONTROL_FRAME_LEN..).unwrap_or_default();
     let mut raw = Vec::with_capacity((tail.len() / 8).min(MAX_CAPABILITY_COUNT));
-    for bytes in tail.chunks_exact(8).take(MAX_CAPABILITY_COUNT) {
-        let Ok(value) = usize::try_from(u64::from_le_bytes(bytes.try_into().expect("fixed chunk")))
-        else {
+    for bytes in tail.as_chunks::<8>().0.iter().take(MAX_CAPABILITY_COUNT) {
+        let Ok(value) = usize::try_from(u64::from_le_bytes(*bytes)) else {
             malformed = true;
             continue;
         };

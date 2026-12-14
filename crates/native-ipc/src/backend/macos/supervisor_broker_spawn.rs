@@ -1,6 +1,6 @@
 //! Fixed-image broker spawn and exact direct-child lifecycle authority.
 
-use std::ffi::{CStr, CString, c_char, c_int};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::io::{Read, Write};
 use std::marker::PhantomData;
 use std::net::Shutdown;
@@ -79,7 +79,7 @@ unsafe extern "C" {
     fn pipe(descriptors: *mut c_int) -> c_int;
     fn poll(descriptors: *mut PollFd, count: u32, timeout_ms: c_int) -> c_int;
     fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
-    fn write(fd: c_int, buffer: *const u8, count: usize) -> isize;
+    fn write(fd: c_int, buffer: *const c_void, count: usize) -> isize;
 }
 
 /// Preparation or exact-spawn failure before child authority is minted.
@@ -290,7 +290,13 @@ unsafe impl ExactBrokerAuthority for DirectChildBrokerAuthority {
             .as_ref()
             .unwrap_or_else(|| std::process::abort());
         // SAFETY: the fixed one-byte buffer and live nonblocking writer are valid.
-        let result = unsafe { write(writer.as_raw_fd(), START_BYTE.as_ptr(), START_BYTE.len()) };
+        let result = unsafe {
+            write(
+                writer.as_raw_fd(),
+                START_BYTE.as_ptr().cast(),
+                START_BYTE.len(),
+            )
+        };
         if result == 1 {
             self.state = DirectChildState::Active;
             Ok(())

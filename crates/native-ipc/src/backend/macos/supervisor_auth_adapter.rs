@@ -7,7 +7,7 @@
 //! and service-loop wiring remain outside this source boundary.
 
 use std::collections::HashSet;
-use std::ffi::c_int;
+use std::ffi::{c_int, c_void};
 use std::marker::PhantomData;
 use std::mem::{MaybeUninit, size_of, size_of_val};
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -149,7 +149,7 @@ unsafe extern "C" {
     ) -> MachMsgReturn;
     fn mach_msg_destroy(message: *mut MachMsgHeader);
     fn kill(pid: c_int, signal: c_int) -> c_int;
-    fn read(fd: c_int, buffer: *mut u8, count: usize) -> isize;
+    fn read(fd: c_int, buffer: *mut c_void, count: usize) -> isize;
     fn pthread_is_threaded_np() -> c_int;
     fn pthread_main_np() -> c_int;
     fn pthread_sigmask(how: c_int, set: *const u32, previous: *mut u32) -> c_int;
@@ -162,7 +162,7 @@ unsafe extern "C" {
     fn sigemptyset(set: *mut u32) -> c_int;
     fn sigismember(set: *const u32, signal: c_int) -> c_int;
     fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
-    fn write(fd: c_int, buffer: *const u8, count: usize) -> isize;
+    fn write(fd: c_int, buffer: *const c_void, count: usize) -> isize;
 }
 
 const ECHILD: c_int = 10;
@@ -399,7 +399,7 @@ impl DispatchedAuthJob {
         }
         // SAFETY: `request` is the private live writer and `bytes` is valid
         // for its complete fixed length, which is no larger than PIPE_BUF.
-        let written = unsafe { write(request.as_raw_fd(), bytes.as_ptr(), bytes.len()) };
+        let written = unsafe { write(request.as_raw_fd(), bytes.as_ptr().cast(), bytes.len()) };
         if written == isize::try_from(bytes.len()).expect("fixed frame fits isize") {
             drop(request);
             return Ok(reply_receipt);
@@ -453,7 +453,7 @@ impl AuthWorkerReplyReceipt {
             let read_count = unsafe {
                 read(
                     self.result.as_raw_fd(),
-                    destination.as_mut_ptr(),
+                    destination.as_mut_ptr().cast(),
                     destination.len(),
                 )
             };
@@ -477,7 +477,7 @@ impl AuthWorkerReplyReceipt {
         let mut extra = 0_u8;
         self.ensure_deadline()?;
         // SAFETY: result is the private reader and `extra` is writable.
-        let read_count = unsafe { read(self.result.as_raw_fd(), &raw mut extra, 1) };
+        let read_count = unsafe { read(self.result.as_raw_fd(), (&raw mut extra).cast(), 1) };
         if read_count == 0 {
             let bytes = self.bytes;
             let worker = self.worker;
@@ -3017,8 +3017,8 @@ fn destroy_mach_message(bytes: &mut [u8]) {
 
 fn encode_audit_token(token: AuditToken) -> [u8; 32] {
     let mut encoded = [0_u8; 32];
-    for (destination, value) in encoded.chunks_exact_mut(4).zip(token.values) {
-        destination.copy_from_slice(&value.to_ne_bytes());
+    for (destination, value) in encoded.as_chunks_mut::<4>().0.iter_mut().zip(token.values) {
+        *destination = value.to_ne_bytes();
     }
     encoded
 }
