@@ -4,3 +4,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # One pull request per week for every pending action update, so pending
+    # updates cannot conflict with each other.
+    groups:
+      actions:
+        patterns: ['*']
