@@ -726,7 +726,11 @@ impl SessionCommand {
 /// supported there. Linux and macOS expose this same type but reject every
 /// requested field; callers may install authenticated runner-side limits
 /// separately on those targets.
+///
+/// Further limit fields may be added in later releases. Start from
+/// [`ChildProcessLimits::new`] or `Default` and set the fields you need.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
 pub struct ChildProcessLimits {
     /// Maximum committed virtual memory charged to each process, in bytes.
     pub per_process_commit_memory_bytes: Option<u64>,
@@ -739,6 +743,40 @@ pub struct ChildProcessLimits {
 }
 
 impl ChildProcessLimits {
+    /// Requests no child-process limit.
+    pub const fn new() -> Self {
+        Self {
+            per_process_commit_memory_bytes: None,
+            per_process_user_cpu_time: None,
+            active_process_limit: None,
+            open_descriptor_limit: None,
+        }
+    }
+
+    /// Requests a per-process committed virtual memory limit in bytes.
+    pub const fn with_per_process_commit_memory_bytes(mut self, bytes: u64) -> Self {
+        self.per_process_commit_memory_bytes = Some(bytes);
+        self
+    }
+
+    /// Requests a per-process user-mode CPU time limit.
+    pub const fn with_per_process_user_cpu_time(mut self, time: Duration) -> Self {
+        self.per_process_user_cpu_time = Some(time);
+        self
+    }
+
+    /// Requests a limit on simultaneously active processes in the tree.
+    pub const fn with_active_process_limit(mut self, processes: u32) -> Self {
+        self.active_process_limit = Some(processes);
+        self
+    }
+
+    /// Requests a per-process open descriptor or handle limit.
+    pub const fn with_open_descriptor_limit(mut self, descriptors: u64) -> Self {
+        self.open_descriptor_limit = Some(descriptors);
+        self
+    }
+
     /// Whether no child-process limit is requested.
     pub const fn is_empty(self) -> bool {
         self.per_process_commit_memory_bytes.is_none()
@@ -1036,7 +1074,11 @@ pub enum NegotiationOutcome<T> {
 }
 
 /// Public session construction, negotiation, or control failure.
+///
+/// New failure reasons may be added in later releases, so matches outside
+/// this crate need a wildcard arm.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum SessionError {
     /// The selected native target adapter is not composed yet.
     BackendUnavailable,
@@ -1169,8 +1211,12 @@ impl SessionFailure {
         self
     }
 
+    /// Retains the facts only when the caller requested at least one limit,
+    /// so a failure without requested limits reports `None` on every path.
     const fn with_child_process_limit_facts(mut self, facts: ChildProcessLimitFacts) -> Self {
-        self.child_process_limit_facts = Some(facts);
+        if !facts.requested().is_empty() {
+            self.child_process_limit_facts = Some(facts);
+        }
         self
     }
 
@@ -1225,7 +1271,9 @@ impl SessionFailure {
         self.cleanup
     }
 
-    /// Exact child-process limit facts retained by this failed construction.
+    /// Exact child-process limit facts retained by this failure.
+    ///
+    /// `None` when the caller requested no child-process limit.
     pub const fn child_process_limit_facts(self) -> Option<ChildProcessLimitFacts> {
         self.child_process_limit_facts
     }
@@ -1614,16 +1662,12 @@ impl Session<Coordinator, Negotiating> {
                     failure.poisoned,
                 )
                 .with_optional_cleanup(failure.cleanup);
-                if !limit_facts.requested().is_empty() {
-                    let facts = if failure.limits_applied {
-                        limit_facts
-                    } else {
-                        child_process_limit_invalid_facts(limit_facts.requested())
-                    };
-                    mapped.with_child_process_limit_facts(facts)
+                let facts = if failure.limits_applied {
+                    limit_facts
                 } else {
-                    mapped
-                }
+                    child_process_limit_invalid_facts(limit_facts.requested())
+                };
+                mapped.with_child_process_limit_facts(facts)
             })?;
             Ok(Self::from_inner(
                 SessionInner::CoordinatorNegotiating(Box::new(inner)),

@@ -362,6 +362,13 @@ stack-use-after-return detection are enabled, and the standard library is
 rebuilt with instrumentation so the check covers allocation boundaries beyond
 this workspace's crates.
 
+Child-process resource limits are opt-in through
+`SessionOptions::with_child_process_limits`. Windows enforces per-process
+commit memory, per-process user CPU time, and active-process count on the
+child Job before the child runs. Linux and macOS reject every requested limit
+with `SessionError::UnsupportedChildProcessLimits` rather than weakening it;
+install runner-side limits separately on those targets.
+
 The `0.6` release line ships the vNext session API as an experimental surface;
 per the vNext specification §16 its shapes may still change between 0.x
 releases. Guard bands now ship on every vnext active view mapping, with their

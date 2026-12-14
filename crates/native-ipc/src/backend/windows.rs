@@ -1016,7 +1016,9 @@ impl ChildSession {
         if self.reaped {
             return self.reaped_exit_code();
         }
-        if self.job_is_empty()? && self.process_exited()? {
+        // A failed pre-termination query must not skip termination: only a
+        // positively observed empty Job and exited child take the fast path.
+        if matches!(self.job_is_empty(), Ok(true)) && matches!(self.process_exited(), Ok(true)) {
             self.reaped = true;
             return self.reaped_exit_code();
         }
@@ -1042,7 +1044,9 @@ impl ChildSession {
         deadline: AbsoluteDeadline,
     ) -> Result<u32, WindowsError> {
         loop {
-            if self.job_is_empty()? && self.process_exited()? {
+            // Block on the exact child handle while it runs; the short retry
+            // below only covers descendants that outlive the direct child.
+            if self.process_exited_within(deadline.remaining())? && self.job_is_empty()? {
                 self.reaped = true;
                 return self.reaped_exit_code();
             }
@@ -1050,6 +1054,20 @@ impl ChildSession {
                 return Err(WindowsError::TimedOut("child exit"));
             }
             std::thread::sleep(Duration::from_millis(1).min(deadline.remaining()));
+        }
+    }
+
+    /// Waits on the exact child handle for at most `timeout`, rounded down to
+    /// whole milliseconds and kept below the native infinite-wait sentinel.
+    fn process_exited_within(&self, timeout: Duration) -> Result<bool, WindowsError> {
+        let milliseconds = u32::try_from(timeout.as_millis())
+            .unwrap_or(u32::MAX)
+            .min(u32::MAX - 1);
+        // SAFETY: the exact held process handle remains live.
+        match unsafe { WaitForSingleObject(self.process.0, milliseconds) } {
+            WAIT_OBJECT_0 => Ok(true),
+            WAIT_TIMEOUT => Ok(false),
+            _ => Err(last_os("WaitForSingleObject")),
         }
     }
 

@@ -13,7 +13,6 @@ rust-version = "1.100"
 authors = ["Rodrigo Agurto"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ro-ag/native-ipc-rs"
-homepage = "https://github.com/ro-ag/native-ipc-rs"
 documentation = "https://docs.rs/native-ipc"
 keywords = ["ipc", "shared-memory", "process", "capability", "security"]
 categories = ["os", "memory-management"]
