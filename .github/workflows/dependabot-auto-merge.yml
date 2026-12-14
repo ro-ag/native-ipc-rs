@@ -1,0 +1,76 @@
+name: Dependabot auto-merge
+
+# Squash-merges a Dependabot pull request once the CI workflow has passed on
+# its exact head commit. The job runs from the default branch, never checks
+# out pull request code, and uses no third-party action, so the write token
+# is never exposed to the update under test.
+#
+# A pull request is left for manual review when anyone other than Dependabot
+# triggered its CI run, for example after a maintainer pushed to the branch.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: merge passing Dependabot update
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Find the open Dependabot pull request for the tested commit
+        id: pr
+        run: |
+          set -euo pipefail
+          number="$(
+            gh pr list --head "$HEAD_BRANCH" --base main --state open \
+              --json number,headRefOid,author,isCrossRepository \
+              --jq '.[]
+                | select(.headRefOid == env.HEAD_SHA)
+                | select(.author.login == "app/dependabot")
+                | select(.isCrossRepository | not)
+                | .number'
+          )"
+          if [[ -z "$number" ]]; then
+            echo "no open Dependabot pull request matches $HEAD_BRANCH at $HEAD_SHA"
+            exit 0
+          fi
+          if [[ "$(wc -l <<<"$number")" -ne 1 ]]; then
+            echo "expected exactly one matching pull request, found: $number" >&2
+            exit 1
+          fi
+          echo "number=$number" >>"$GITHUB_OUTPUT"
+      - name: Squash-merge the exact tested commit
+        if: steps.pr.outputs.number != ''
+        env:
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          set -euo pipefail
+          gh pr merge "$PR_NUMBER" --squash --delete-branch --match-head-commit "$HEAD_SHA"
+      - name: Run CI on main
+        # A merge made with the workflow token does not start push-triggered
+        # workflows, so request the main-branch run explicitly.
+        if: steps.pr.outputs.number != ''
+        run: gh workflow run ci.yml --ref main
