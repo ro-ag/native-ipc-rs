@@ -538,3 +538,106 @@ fn stall_before_auth_entry() {
     let _pipe = OwnedHandle::new(pipe).unwrap();
     std::thread::sleep(Duration::from_secs(5));
 }
+
+/// Splits a command line the way the child's C runtime and Rust's std do.
+fn parse_command_line(line: &[u16]) -> Vec<OsString> {
+    use windows_sys::Win32::Foundation::LocalFree;
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn CommandLineToArgvW(line: *const u16, count: *mut i32) -> *mut *mut u16;
+    }
+
+    let mut count = 0;
+    // SAFETY: the line is NUL-terminated and the count output is writable.
+    let arguments = unsafe { CommandLineToArgvW(line.as_ptr(), &mut count) };
+    assert!(!arguments.is_null());
+    let parsed = (0..usize::try_from(count).unwrap())
+        .map(|index| {
+            // SAFETY: the system returned `count` NUL-terminated strings.
+            unsafe {
+                let argument = *arguments.add(index);
+                let length = (0..).take_while(|&at| *argument.add(at) != 0).count();
+                OsString::from_wide(std::slice::from_raw_parts(argument, length))
+            }
+        })
+        .collect();
+    // SAFETY: the array came from CommandLineToArgvW and is freed once.
+    unsafe { LocalFree(arguments.cast()) };
+    parsed
+}
+
+#[test]
+fn command_line_preserves_every_argument() {
+    let arguments = [
+        r"C:\Program Files\helper.exe",
+        r#"a"b"#,
+        "next",
+        "",
+        "two words",
+        "tab\there",
+        r"trailing\",
+        r"spaced trailing\\",
+        r#"\"quoted\""#,
+        r#"--json={"key":"value"}"#,
+    ]
+    .map(OsString::from);
+    assert_eq!(
+        parse_command_line(&command_line_exact(&arguments)),
+        arguments
+    );
+}
+
+#[test]
+fn argument_zero_rejects_a_quote() {
+    let path = Path::new(r"C:\helper.exe");
+    let valid = [OsString::from("helper"), OsString::from("a\"b")];
+    assert!(public_command_strings_are_valid(path, &valid, &[]));
+    let invalid = [OsString::from("hel\"per")];
+    assert!(!public_command_strings_are_valid(path, &invalid, &[]));
+}
+
+#[test]
+fn environment_block_keeps_exact_units_in_uppercase_order() {
+    let unpaired = OsString::from_wide(&[u16::from(b'x'), 0xD800]);
+    let explicit = [
+        (OsString::from("a_b"), unpaired.clone()),
+        (OsString::from("ab"), OsString::from("1")),
+    ];
+    let block = environment_block_exact(&explicit, &[("AA", "2".to_owned())]).unwrap();
+    let mut expected = Vec::new();
+    for (key, value) in [
+        ("AA", OsString::from("2")),
+        ("ab", OsString::from("1")),
+        ("a_b", unpaired),
+    ] {
+        expected.extend(OsStr::new(key).encode_wide());
+        expected.push(u16::from(b'='));
+        expected.extend(value.encode_wide());
+        expected.push(0);
+    }
+    expected.push(0);
+    assert_eq!(block, expected);
+}
+
+#[test]
+fn malformed_nonces_are_rejected_without_panicking() {
+    assert_eq!(parse_nonce(&hex(&[0xA5; 32])).unwrap(), [0xA5; 32]);
+    // 64 bytes, but a multi-byte character straddles a digit pair.
+    let multibyte = format!("a\u{e9}{}", "0".repeat(61));
+    assert_eq!(multibyte.len(), 64);
+    for value in [multibyte, "+1".repeat(32), "0".repeat(64), "1".repeat(63)] {
+        assert!(matches!(
+            parse_nonce(&value),
+            Err(WindowsError::InvalidBootstrap)
+        ));
+    }
+}
+
+#[test]
+fn relative_executables_are_not_reported_as_timeouts() {
+    assert!(matches!(
+        ChildSession::spawn(Path::new("helper.exe"), &[]),
+        Err(WindowsError::InvalidBootstrap)
+    ));
+}

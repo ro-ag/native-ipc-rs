@@ -2878,6 +2878,10 @@ fn parse_nonce(encoded: &str) -> Result<[u8; 32], BootstrapError> {
     }
     let mut nonce = [0; 32];
     for (output, pair) in nonce.iter_mut().zip(encoded.as_bytes().as_chunks::<2>().0) {
+        // Checked first because the integer parser also accepts a sign.
+        if !pair.iter().all(u8::is_ascii_hexdigit) {
+            return Err(BootstrapError::InvalidEnvironment);
+        }
         let pair = std::str::from_utf8(pair).map_err(|_| BootstrapError::InvalidEnvironment)?;
         *output = u8::from_str_radix(pair, 16).map_err(|_| BootstrapError::InvalidEnvironment)?;
     }
