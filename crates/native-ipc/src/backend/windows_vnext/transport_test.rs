@@ -28,8 +28,8 @@ use std::mem::zeroed;
 use std::process::Command;
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_INVALID_HANDLE, GetHandleInformation, GetLastError, HANDLE,
-    HANDLE_FLAG_INHERIT, HANDLE_FLAG_PROTECT_FROM_CLOSE, SetHandleInformation, WAIT_OBJECT_0,
+    CloseHandle, CompareObjectHandles, HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAG_PROTECT_FROM_CLOSE,
+    SetHandleInformation, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::Storage::FileSystem::SYNCHRONIZE;
 use windows_sys::Win32::System::SystemInformation::{GetSystemInfo, SYSTEM_INFO};
@@ -360,6 +360,13 @@ fn rejected_middle_handle_still_adopts_and_closes_the_complete_record() {
     let raw = (0..3)
         .map(|ordinal| prepared.duplicate_raw_capability_for_test(ordinal).unwrap())
         .collect::<Vec<_>>();
+    let kept = (0..3)
+        .map(|ordinal| prepared.duplicate_raw_capability_for_test(ordinal).unwrap())
+        .collect::<Vec<_>>();
+    let same = |left: usize, right: usize| unsafe {
+        CompareObjectHandles(left as HANDLE, right as HANDLE) != 0
+    };
+    assert!(raw.iter().zip(&kept).all(|(raw, kept)| same(*raw, *kept)));
     let mask = HANDLE_FLAG_INHERIT | HANDLE_FLAG_PROTECT_FROM_CLOSE;
     assert_ne!(
         unsafe { SetHandleInformation(raw[1] as HANDLE, mask, HANDLE_FLAG_PROTECT_FROM_CLOSE,) },
@@ -375,13 +382,11 @@ fn rejected_middle_handle_still_adopts_and_closes_the_complete_record() {
         Err(SessionTransportError::MalformedRecord)
     ));
     assert_eq!(live_handles_for_test(), baseline);
-    for handle in raw {
-        let mut flags = 0;
-        assert_eq!(
-            unsafe { GetHandleInformation(handle as HANDLE, &mut flags) },
-            0
-        );
-        assert_eq!(unsafe { GetLastError() }, ERROR_INVALID_HANDLE);
+    // Another test may already have been given the number of a closed handle, so
+    // what counts is that it no longer names this section.
+    for (raw, kept) in raw.into_iter().zip(kept) {
+        assert!(!same(raw, kept));
+        assert_ne!(unsafe { CloseHandle(kept as HANDLE) }, 0);
     }
 }
 
