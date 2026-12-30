@@ -322,11 +322,28 @@ fn helper_exit_before_connect_is_bounded() {
         OsString::from("backend::windows::tests::exit_before_connect_entry"),
         OsString::from("--ignored"),
     ];
-    let result = ChildSession::spawn(&executable, &arguments);
-    assert!(matches!(
-        result,
-        Err(WindowsError::ChildExit(0) | WindowsError::Os { .. })
-    ));
+    // The one-second wait of test builds can be shorter than a helper takes to
+    // start on a busy computer, and here the helper has to get to its exit.
+    let deadline = AbsoluteDeadline::after(Duration::from_secs(30)).unwrap();
+    let arguments = std::iter::once(executable.clone().into_os_string())
+        .chain(arguments)
+        .collect::<Vec<_>>();
+    let result = ChildSession::spawn_until(
+        &executable,
+        &arguments,
+        &[],
+        deadline,
+        ChildProcessLimits::default(),
+    )
+    .map_err(|failure| failure.error);
+    assert!(
+        matches!(
+            result,
+            Err(WindowsError::ChildExit(0) | WindowsError::Os { .. })
+        ),
+        "{:?}",
+        result.err()
+    );
 }
 
 #[test]
