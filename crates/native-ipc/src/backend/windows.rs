@@ -135,8 +135,14 @@ pub fn session_nonce() -> Result<[u8; 32], WindowsError> {
             BCRYPT_USE_SYSTEM_PREFERRED_RNG,
         )
     };
-    if status < 0 || nonce == [0; 32] {
-        Err(last_os("BCryptGenRandom"))
+    if status < 0 {
+        // The RNG reports an NTSTATUS and does not set the last-error value.
+        Err(WindowsError::Os {
+            operation: "BCryptGenRandom",
+            code: status as u32,
+        })
+    } else if nonce == [0; 32] {
+        Err(WindowsError::InvalidBootstrap)
     } else {
         Ok(nonce)
     }
@@ -772,7 +778,12 @@ impl ChildSession {
         deadline: AbsoluteDeadline,
         child_process_limits: ChildProcessLimits,
     ) -> Result<Self, ChildSpawnFailure> {
-        if deadline.is_expired() || arguments.is_empty() || !path.is_absolute() {
+        if arguments.is_empty() || !path.is_absolute() {
+            return Err(ChildSpawnFailure::before_child(
+                WindowsError::InvalidBootstrap,
+            ));
+        }
+        if deadline.is_expired() {
             return Err(ChildSpawnFailure::before_child(WindowsError::TimedOut(
                 "public spawn",
             )));
@@ -1791,10 +1802,12 @@ fn wide_null(value: &OsStr) -> Vec<u16> {
 
 fn quote_argument(value: &OsStr, output: &mut Vec<u16>) {
     let units: Vec<u16> = value.encode_wide().collect();
+    // A bare quote would open a quoted section in the child's parser and merge
+    // this argument with the following ones, so it needs escaping as well.
     let needs_quotes = units.is_empty()
         || units
             .iter()
-            .any(|unit| *unit == b' ' as u16 || *unit == b'\t' as u16);
+            .any(|unit| b" \t\"".map(u16::from).contains(unit));
     if !needs_quotes {
         output.extend(units);
         return;
@@ -1818,16 +1831,6 @@ fn quote_argument(value: &OsStr, output: &mut Vec<u16>) {
     output.push(b'"' as u16);
 }
 
-fn command_line(path: &OsStr, arguments: &[OsString]) -> Vec<u16> {
-    let mut result = Vec::new();
-    quote_argument(path, &mut result);
-    for argument in arguments {
-        result.push(b' ' as u16);
-        quote_argument(argument, &mut result);
-    }
-    result.push(0);
-    result
-}
 // SAFETY: the channel uniquely owns its authenticated pipe handle and mutable
 // protocol state. It is moved as one non-Sync value.
 unsafe impl Send for ChildChannel {}
@@ -1851,6 +1854,14 @@ pub(super) fn public_command_strings_are_valid(
 ) -> bool {
     let has_nul = |value: &OsStr| value.encode_wide().any(|unit| unit == 0);
     if has_nul(path.as_os_str()) || arguments.iter().any(|argument| has_nul(argument)) {
+        return false;
+    }
+    // Argument zero is parsed without backslash escapes, so no command line can
+    // carry a quote in it.
+    if arguments
+        .first()
+        .is_some_and(|argument| argument.encode_wide().any(|unit| unit == u16::from(b'"')))
+    {
         return false;
     }
     let reserved = [PIPE_ENV, NONCE_ENV, PARENT_ENV, PUBLIC_BOOTSTRAP_ENV];
@@ -1878,21 +1889,14 @@ fn environment_block_exact(
     bootstrap: &[(&str, String)],
 ) -> Result<Vec<u16>, WindowsError> {
     let mut values = explicit.to_vec();
-    for (name, value) in bootstrap {
-        if values
+    values.extend(
+        bootstrap
             .iter()
-            .any(|(key, _)| key.to_string_lossy().eq_ignore_ascii_case(name))
-        {
-            return Err(WindowsError::InvalidBootstrap);
-        }
-        values.push((OsString::from(name), OsString::from(value)));
-    }
-    values.sort_by(|left, right| {
-        left.0
-            .to_string_lossy()
-            .to_ascii_lowercase()
-            .cmp(&right.0.to_string_lossy().to_ascii_lowercase())
-    });
+            .map(|(name, value)| (OsString::from(name), OsString::from(value))),
+    );
+    // CreateProcessW documents a case-insensitive order, which Windows computes
+    // on uppercase names: '_' sorts after the letters, not before them.
+    values.sort_by_cached_key(|(key, _)| key.to_string_lossy().to_ascii_uppercase());
     if values.windows(2).any(|pair| {
         pair[0]
             .0
@@ -1903,51 +1907,27 @@ fn environment_block_exact(
     }
     let mut block = Vec::new();
     for (key, value) in values {
-        let key = key.to_string_lossy();
-        if key.is_empty() || key.contains('=') || key.contains('\0') {
+        // Copy the exact units: a lossy conversion would replace an unpaired
+        // surrogate, which Windows accepts in names and values.
+        let start = block.len();
+        block.extend(key.encode_wide());
+        if block[start..].is_empty()
+            || block[start..]
+                .iter()
+                .any(|unit| *unit == 0 || *unit == u16::from(b'='))
+        {
             return Err(WindowsError::InvalidBootstrap);
         }
-        let value = value.to_string_lossy();
-        if value.contains('\0') {
+        block.push(u16::from(b'='));
+        let start = block.len();
+        block.extend(value.encode_wide());
+        if block[start..].contains(&0) {
             return Err(WindowsError::InvalidBootstrap);
         }
-        block.extend(key.encode_utf16());
-        block.push(b'=' as u16);
-        block.extend(value.encode_utf16());
         block.push(0);
     }
     block.push(0);
     Ok(block)
-}
-
-fn environment_block(overrides: &[(&str, String)]) -> Vec<u16> {
-    let mut values: Vec<(OsString, OsString)> = std::env::vars_os()
-        .filter(|(key, _)| {
-            !overrides
-                .iter()
-                .any(|(name, _)| key.to_string_lossy().eq_ignore_ascii_case(name))
-        })
-        .collect();
-    values.extend(
-        overrides
-            .iter()
-            .map(|(key, value)| (OsString::from(key), OsString::from(value))),
-    );
-    values.sort_by(|left, right| {
-        left.0
-            .to_string_lossy()
-            .to_ascii_lowercase()
-            .cmp(&right.0.to_string_lossy().to_ascii_lowercase())
-    });
-    let mut block = Vec::new();
-    for (key, value) in values {
-        block.extend(key.encode_wide());
-        block.push(b'=' as u16);
-        block.extend(value.encode_wide());
-        block.push(0);
-    }
-    block.push(0);
-    block
 }
 
 fn pod_bytes<T>(value: &T) -> &[u8] {
@@ -1983,10 +1963,10 @@ fn write_pod_until<T>(pipe: HANDLE, value: &T, deadline: Instant) -> Result<(), 
             )
         } != 0
         {
-            if written as usize != bytes.len() || Instant::now() >= deadline {
+            if written as usize != bytes.len() {
                 return Err(WindowsError::InvalidBootstrap);
             }
-            return Ok(());
+            return check_instant_deadline(deadline, "pipe write");
         }
         let code = unsafe { GetLastError() };
         if code != ERROR_NO_DATA && code != ERROR_PIPE_LISTENING {
@@ -2023,9 +2003,10 @@ fn read_pod_until<T>(pipe: HANDLE, deadline: Instant) -> Result<T, WindowsError>
             )
         } != 0
         {
-            if read as usize != size_of::<T>() || Instant::now() >= deadline {
+            if read as usize != size_of::<T>() {
                 return Err(WindowsError::InvalidBootstrap);
             }
+            check_instant_deadline(deadline, "pipe read")?;
             return Ok(value);
         }
         let code = unsafe { GetLastError() };
@@ -2175,9 +2156,13 @@ fn parse_nonce(value: &str) -> Result<[u8; 32], WindowsError> {
         return Err(WindowsError::InvalidBootstrap);
     }
     let mut nonce = [0; 32];
-    for (index, output) in nonce.iter_mut().enumerate() {
-        *output = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16)
-            .map_err(|_| WindowsError::InvalidBootstrap)?;
+    for (output, pair) in nonce.iter_mut().zip(value.as_bytes().as_chunks::<2>().0) {
+        // Checked first because the integer parser also accepts a sign.
+        if !pair.iter().all(u8::is_ascii_hexdigit) {
+            return Err(WindowsError::InvalidBootstrap);
+        }
+        let pair = std::str::from_utf8(pair).map_err(|_| WindowsError::InvalidBootstrap)?;
+        *output = u8::from_str_radix(pair, 16).map_err(|_| WindowsError::InvalidBootstrap)?;
     }
     if nonce == [0; 32] {
         return Err(WindowsError::InvalidBootstrap);

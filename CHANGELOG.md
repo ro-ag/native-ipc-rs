@@ -5,6 +5,23 @@ Versioning once a stable API is released.
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows child arguments that contain a double quote but no whitespace are
+  now quoted and escaped. Before, `a"b` lost its quote and could merge with the
+  arguments that follow it. A quote in argument zero, which no Windows command
+  line can represent, is rejected as invalid input.
+- Windows child environment names and values are copied unit for unit instead
+  of replacing unpaired surrogates, and the block is sorted on uppercase names
+  as Windows documents.
+- A malformed Windows or macOS bootstrap nonce is reported as an error for
+  every input: a multi-byte character no longer panics on Windows, and signs
+  are no longer accepted as digits.
+- Windows reports a relative executable path as invalid input rather than a
+  timeout, an expired pipe deadline as a timeout rather than a malformed
+  bootstrap, and the status of a failed system RNG call rather than an
+  unrelated last-error value.
+
 ## [0.7.0] - 2026-12-13
 
 ### Added
